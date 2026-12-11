@@ -1,5 +1,124 @@
 # MomentumIQ — Backend API
 
+# CapGainsIQ Backend
+
+A FastAPI service that takes your buy and sell transactions and works out realised and unrealised capital gains for Indian investments, using FIFO matching.
+
+## Status
+
+| Tool | Description | Status |
+|------|-------------|--------|
+| Capital gains | FIFO gains, XIRR, financial-year breakdown, CSV export | Available |
+| Backtest | Portfolio backtest with post-tax XIRR | Planned (returns HTTP 501) |
+| Momentum strategy | Monthly ETF signals with regime and macro filters | Planned (returns HTTP 501) |
+
+## Features
+
+- FIFO lot matching, with charges deducted
+- Intraday, short-term and long-term classification by holding period
+- Realised and unrealised gains, XIRR per asset and for the portfolio
+- Asset-class subtotals and a financial-year (April to March) breakdown
+- Latest prices from Yahoo Finance (stocks, ETFs) and mfapi.in (mutual funds)
+- Name-to-ticker search for NSE stocks and mutual funds
+
+The service classifies gains. It does **not** calculate the tax payable.
+
+## Tech stack
+
+Python 3.11, FastAPI, Pydantic, pandas, NumPy, yfinance, pyxirr. Deployment config for Render is in `render.yaml`.
+
+## Project structure
+
+```
+main.py              API routes
+models.py            Request and response models
+core/utils.py        Dates, prices, XIRR, holding-period rules
+core/nse_search.py   NSE stock name search
+core/mf_search.py    Mutual fund name search
+tools/capgains.py    Capital gains engine
+tools/backtest.py    Placeholder
+tools/momentum.py    Placeholder
+jobs/store.py        In-memory job store
+```
+
+## Run locally
+
+```bash
+git clone https://github.com/AkshJain99/CapGainsIQBackend.git
+cd CapGainsIQBackend
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+Interactive API docs: http://localhost:8000/docs
+
+For a Vite frontend, set `VITE_API_URL=http://localhost:8000`.
+
+## Usage
+
+Submit a job:
+
+```bash
+curl -X POST http://localhost:8000/api/capgains/run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "assets": [
+      {"id": "1", "asset_name": "NIFTYBEES", "asset_class": "EQUITY",
+       "ticker": "NIFTYBEES.NS", "source": "YF"}
+    ],
+    "transactions": [
+      {"id": "1", "asset_name": "NIFTYBEES", "date": "10-01-2024",
+       "tr_type": "Buy", "rate": 240, "quantity": 10},
+      {"id": "2", "asset_name": "NIFTYBEES", "date": "15-03-2025",
+       "tr_type": "Sell", "rate": 250, "quantity": 5}
+    ]
+  }'
+```
+
+The response is `{"job_id": "..."}`. Poll `/api/capgains/job/{job_id}` until `status` is `done` or `error`.
+
+- `asset_class`: `EQUITY`, `DEBT`, `COMMODITY` or `MF`. `MF` is treated as equity-oriented.
+- `source`: `YF` (Yahoo ticker) or `MF` (AMFI scheme code).
+- `total_charges`: only this field is used. The individual charge fields are not added up.
+
+## API endpoints
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/health` | Health check |
+| GET | `/api/price?ticker=&source=` | Latest price |
+| GET | `/api/nse/search?q=` | Search NSE stocks |
+| POST | `/api/nse/match-bulk` | Match up to 100 company names |
+| GET | `/api/mf/search?q=` | Search mutual funds |
+| GET | `/api/mf/match?name=` | Best fund match |
+| POST | `/api/mf/match-bulk` | Match up to 50 fund names |
+| GET | `/api/mf/code/{scheme_code}` | Fund details |
+| POST | `/api/capgains/run` | Submit a calculation |
+| GET | `/api/capgains/job/{job_id}` | Job status and result |
+| GET | `/api/capgains/export/{job_id}?sheet=` | CSV (`capital_gains` or `fy_breakdown`) |
+| DELETE | `/api/capgains/job/{job_id}` | Delete a job |
+| GET | `/api/jobs` | List jobs (debug) |
+
+## Deploy on Render
+
+1. Create a new Web Service and connect this repository.
+2. Build command: `pip install -r requirements.txt`
+3. Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+4. Point the frontend's `VITE_API_URL` to the Render URL.
+
+## Known limitations
+
+- Jobs are stored in memory and are lost on restart.
+- There is no authentication, and `/api/jobs` exposes job IDs. Do not use real portfolio data on a public deployment until this is fixed.
+- CORS allows all origins.
+- Tax holding-period rules are simplified and may be wrong for some assets and dates.
+
+## Disclaimer
+
+For information and education only. This is not tax or investment advice. Verify results with a qualified tax professional before filing.
+
 ## Folder structure
 
 ```
