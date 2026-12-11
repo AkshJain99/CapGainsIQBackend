@@ -176,8 +176,6 @@ VITE_API_URL=http://localhost:8000
 
 ### Tool 3 (Capital Gains) — tools/capgains.py
 
-When dad updates the capital gains cell in Colab:
-
 1. Open `tools/capgains.py`
 2. Find the section marked `# ── FIFO Logic ──`
 3. Replace with dad's new logic
